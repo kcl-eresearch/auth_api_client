@@ -92,7 +92,8 @@ def get_ssh_keys(username, remote_ip, mfa_required=False):
                 try:
                     response = r.json()
                     if response["status"] == "OK":
-                        if response["result"] == "ACCEPT":
+                        if "keys" in response:
+                            log_info(f"Accepting authentication for {username} from {remote_ip}: {len(response['keys'])} keys")
                             return response["keys"]
                         else:
                             log_info(f"Rejecting authentication for {username} from {remote_ip}: {response['reason']}")
