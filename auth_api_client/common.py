@@ -1,6 +1,7 @@
 import datetime
 import json
 import os
+import psutil
 import requests
 import sys
 import syslog
@@ -24,11 +25,33 @@ def log_error(message):
 def log_info(message):
     syslog.syslog(syslog.LOG_INFO | syslog.LOG_AUTHPRIV, message)
 
-def get_ssh_keys(username, remote_ip=None, ppid=None):
-    if remote_ip and ppid:
+def get_remote_ip():
+    ppid = os.getppid()
+    p_sshd = psutil.Process(ppid)
+    p_exe = p_sshd.exe()
+    if p_exe not in ["/usr/sbin/sshd", "/usr/libexec/openssh/sshd-session"]:
+        log_error("Parent process is not sshd, but %s" % p_exe)
+        return None
+
+    remote_ip = None
+    for conn in psutil.net_connections(kind="tcp"):
+        if conn.laddr[1] == 22 and conn.status == psutil.CONN_ESTABLISHED:
+            proc = psutil.Process(conn.pid)
+            if proc.ppid() == ppid and proc.username() == "sshd":
+                remote_ip = conn.raddr[0]
+                break
+
+    if not remote_ip:
+        log_error("Cannot determine remote IP address")
+        return None
+
+    return remote_ip
+
+def get_ssh_keys(username, remote_ip, mfa_required=False):
+    if mfa_required:
         url = f"https://{config.config['host']}/api/v{config.API_VERSION}/ssh_auth/{username}/{remote_ip}"
         timeout = time.time() + config.config["timeout"]
-        log_info("Processing auth request: %s" % json.dumps({"username": username, "remote_ip": remote_ip, "pid": os.getpid(), "ppid": ppid}))
+        log_info("Processing auth request: %s" % json.dumps({"username": username, "remote_ip": remote_ip, "pid": os.getpid()}))
         while time.time() < timeout:
             try:
                 r = requests.get(url, auth=(config.config["username"], config.config["password"]))
@@ -62,14 +85,18 @@ def get_ssh_keys(username, remote_ip=None, ppid=None):
         log_info(f"Rejecting authentication for {username} from {remote_ip}: timeout")
         return []
     else:
-        url = f"https://{config.config['host']}/api/v{config.API_VERSION}/ssh_keys/{username}"
+        url = f"https://{config.config['host']}/api/v{config.API_VERSION}/ssh_auth_no_mfa/{username}/{remote_ip}"
         try:
             r = requests.get(url, auth=(config.config["username"], config.config["password"]))
             if r.status_code == 200:
                 try:
                     response = r.json()
                     if response["status"] == "OK":
-                        return response["keys"]
+                        if response["result"] == "ACCEPT":
+                            return response["keys"]
+                        else:
+                            log_info(f"Rejecting authentication for {username} from {remote_ip}: {response['reason']}")
+                            return []
 
                     log_error(f"Unexpected status from {url}: {response['status']}")
                     return []

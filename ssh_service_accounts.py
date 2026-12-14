@@ -7,7 +7,7 @@ import os
 import pwd
 import sys
 from auth_api_client import config
-from auth_api_client.common import get_ssh_keys, load_config, log_error
+from auth_api_client.common import get_remote_ip, get_ssh_keys, load_config, log_error
 
 load_config()
 
@@ -19,6 +19,11 @@ try:
     user = pwd.getpwnam(sys.argv[1])
 except Exception as e:
     log_error("Invalid user specified")
+    sys.exit(1)
+
+remote_ip = get_remote_ip()
+if not remote_ip:
+    log_error("Cannot determine remote IP address")
     sys.exit(1)
 
 if "service_account_restrict_users" in config.config and user.pw_name in config.config["service_account_restrict_users"]:
@@ -36,7 +41,7 @@ os.setgid(pwentry.pw_gid)
 os.setgroups([])
 os.setuid(pwentry.pw_uid)
 
-for key in get_ssh_keys(user.pw_name):
+for key in get_ssh_keys(user.pw_name, remote_ip, False):
     print(f"from=\"{ip_allowed_csv}\" {key['type']} {key['pub_key']}")
 
 sys.stdout.flush()

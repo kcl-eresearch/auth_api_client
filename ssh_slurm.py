@@ -31,7 +31,7 @@ if len(result.stdout.decode().splitlines()) == 0:
     log_info(f"Denying authentication for {user.pw_name}: no jobs running here")
     sys.exit(1)
 
-for key in get_ssh_keys(user.pw_name):
+for key in get_ssh_keys(user.pw_name, "127.0.0.1"):
     print(f"{key['type']} {key['pub_key']}")
 
 sys.stdout.flush()

@@ -8,7 +8,7 @@ import json
 import pwd
 import sys
 from auth_api_client import config
-from auth_api_client.common import get_ssh_keys, load_config, log_error, get_ssh_key_extra_options
+from auth_api_client.common import get_ssh_keys, load_config, log_error, get_ssh_key_extra_options, get_remote_ip
 
 CMD_MAP = {
     "rsync": "/usr/bin/rrsync",
@@ -32,13 +32,18 @@ except Exception as e:
     log_error("Invalid user specified")
     sys.exit(1)
 
+remote_ip = get_remote_ip()
+if not remote_ip:
+    log_error("Cannot determine remote IP address")
+    sys.exit(1)
+
 # Drop root privileges no longer required
 pwentry = pwd.getpwnam(config.config["run_as"])
 os.setgid(pwentry.pw_gid)
 os.setgroups([])
 os.setuid(pwentry.pw_uid)
 
-for key in get_ssh_keys(user.pw_name):
+for key in get_ssh_keys(user.pw_name, remote_ip, False):
     if SCRIPT_NAME == "ssh_tre_sftp" and key["access_type"] != "sftp":
         continue
 
