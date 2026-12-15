@@ -75,6 +75,9 @@ def get_ssh_keys(username, remote_ip, mfa_required=False):
                         log_error(f"Failed decoding response from {url}: {e}")
                         log_error("Response was:")
                         log_error(r.text)
+                elif r.status_code == 451:
+                    log_info(f"Rejecting authentication for {username} from {remote_ip}: {response['reason']}")
+                    return []
                 else:
                     log_error(f"Unexpected HTTP status fetching {url}: {r.status_code}")
             except Exception as e:
@@ -105,6 +108,9 @@ def get_ssh_keys(username, remote_ip, mfa_required=False):
                     log_error(f"Failed decoding response from {url}: {e}")
                     log_error("Response was:")
                     log_error(r.text)
+            elif r.status_code == 451:
+                log_info(f"Rejecting authentication for {username} from {remote_ip}: {response['reason']}")
+                return []
             else:
                 log_error(f"Unexpected HTTP status fetching {url}: {r.status_code}")
                 return []
